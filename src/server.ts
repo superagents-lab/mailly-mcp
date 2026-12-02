@@ -268,7 +268,7 @@ export function createMaillyMcpServer(baseApi: MaillyApi, principal: McpPrincipa
     })));
 
     server.registerTool('mailly_get_sent_message', {
-      title: 'Sent email details', description: 'Read a sent email record, sending attempts, and delivery events.', inputSchema: z.object({ sent_message_id: id }), annotations: READ,
+      title: 'Sent email details', description: 'Read a sent email record: the html and text body that was sent, attachments, sending attempts, and delivery events. content.stored is false for email sent before bodies were kept.', inputSchema: z.object({ sent_message_id: id }), annotations: READ,
     }, ({ sent_message_id }) => run(() => api('GET', `/sent-messages/${encodeURIComponent(sent_message_id)}`)));
 
     server.registerTool('mailly_list_delivery_events', {
