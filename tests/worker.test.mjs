@@ -109,6 +109,8 @@ test('an API key gets every tool, and each call reaches the API with that key', 
   assert.equal(account.structuredContent.email, 'owner@example.com');
   const drafts = await rpc('tools/call', { name: 'mailly_list_drafts', arguments: { thread_id: 't' } });
   assert.equal(drafts.structuredContent.drafts[0].review_url, 'https://mailly.site/review#secret');
+  await rpc('tools/call', { name: 'mailly_list_threads', arguments: { unread: true, limit: 5 } });
+  assert.deepEqual(calls.at(-1).query, { unread: 'true', limit: '5' });
 });
 
 test('an OAuth grant narrows the tool set, passes the token through and withholds review links without send', async (t) => {
