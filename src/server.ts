@@ -202,10 +202,11 @@ export function createMaillyMcpServer(baseApi: MaillyApi, principal: McpPrincipa
 
     server.registerTool('mailly_list_threads', {
       title: 'Search conversations',
-      description: 'List inbox conversations including sent follow-ups, newest first. Search sender, recipient, subject, and time metadata, not bodies. Does not mark messages read. Paginate with the returned cursor.',
+      description: 'List inbox conversations including sent follow-ups, newest first. Search sender, recipient, subject, and time metadata, not bodies. Does not mark messages read. Paginate with the returned cursor. The first page also returns unread_threads, the number of matching conversations with unread mail.',
       inputSchema: z.object({
         ...searchShape,
         folder: z.enum(['inbox', 'quarantine']).optional(),
+        unread: z.boolean().optional().describe('true: only conversations with unread mail'),
         address_id: z.string().max(128).optional().describe('Filter by inbox address'),
         sender_domain: z.string().max(253).optional(),
         limit: limit(100), cursor: z.string().max(1000).optional(),
