@@ -11,7 +11,7 @@
   "version": "0.3.1",
   "icons": [
     {
-      "src": "https://raw.githubusercontent.com/superagents-lab/mailly-mcp/main/plugins/mailly/assets/icon.png",
+      "src": "https://mcp.mailly.site/icon-512.png",
       "mimeType": "image/png",
       "sizes": [
         "512x512"
