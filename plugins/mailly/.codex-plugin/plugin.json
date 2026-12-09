@@ -1,6 +1,6 @@
 {
   "name": "mailly",
-  "version": "0.3.3",
+  "version": "0.3.4",
   "description": "Give Codex a real inbox: read and search mail, draft replies you review before they are sent, wait for verification codes, and prepare campaigns and workflows in Mailly.",
   "author": {
     "name": "Mailly",
