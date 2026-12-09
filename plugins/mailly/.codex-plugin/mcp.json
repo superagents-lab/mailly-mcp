@@ -2,18 +2,7 @@
   "mcpServers": {
     "mailly": {
       "type": "streamable-http",
-      "url": "https://mcp.mailly.site/mcp",
-      "extensions": {
-        "com.openai": {
-          "auth": {
-            "type": "oauth",
-            "baseScopes": ["offline_access"],
-            "client": {
-              "mode": "cimd"
-            }
-          }
-        }
-      }
+      "url": "https://mcp.mailly.site/mcp"
     }
   }
 }

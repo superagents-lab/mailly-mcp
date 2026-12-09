@@ -35,9 +35,10 @@ connection dies when the one-hour access token expires (ChatGPT then emails "Rec
 for daily MCP scans"). Many clients, ChatGPT included, request exactly the scopes this server advertises, so
 the 401 challenge (`WWW-Authenticate: Bearer ..., scope="..."`) and the protected resource metadata
 (`scopes_supported`) list `offline_access` next to the Mailly scopes (`REQUESTED_SCOPES` in `src/scopes.ts`).
-It grants no Mailly data. The OpenAI and Codex plugin configurations
-(`plugins/openai/mailly/mcp.json`, `plugins/mailly/.codex-plugin/mcp.json`) also request it in
-`extensions.com.openai.auth.baseScopes`.
+It grants no Mailly data. The OpenAI plugin configuration (`plugins/openai/mailly/mcp.json`) also requests
+it in `extensions.com.openai.auth.baseScopes`. The Codex configuration in `plugins/mailly/.codex-plugin/mcp.json`
+lists only the server's type and URL, because the Claude plugin directory refuses an MCP list with an `oauth`
+block from organizations that aren't Verified.
 
 A connection made before a client could see `offline_access` has no refresh token: reconnect it once after
 the Worker is deployed. For manually configured clients, include `offline_access` alongside the desired
