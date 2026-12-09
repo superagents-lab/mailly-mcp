@@ -11,10 +11,10 @@
   "version": "0.3.1",
   "icons": [
     {
-      "src": "https://raw.githubusercontent.com/superagents-lab/mailly-mcp/main/plugins/mailly/assets/icon.svg",
-      "mimeType": "image/svg+xml",
+      "src": "https://raw.githubusercontent.com/superagents-lab/mailly-mcp/main/plugins/mailly/assets/icon.png",
+      "mimeType": "image/png",
       "sizes": [
-        "any"
+        "512x512"
       ]
     }
   ],
