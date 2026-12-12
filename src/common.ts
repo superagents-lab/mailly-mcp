@@ -28,3 +28,6 @@ export const canonical = (value: unknown): string => Array.isArray(value)
     ? `{${Object.keys(value).filter(k => (value as Record<string, unknown>)[k] !== undefined).sort().map(k => `${JSON.stringify(k)}:${canonical((value as Record<string, unknown>)[k])}`).join(',')}}`
     : JSON.stringify(value ?? null);
 export const requireScope = (granted: boolean, what: string) => { if (!granted) throw new Error(`${what} requires a permission this connection was not granted. Reconnect Mailly and allow it.`); };
+
+// Markdown bodies: Mailly renders the email HTML and keeps the source as the plain-text part.
+export const MARKDOWN_BODY = 'Markdown body (GitHub-flavored), instead of plain text. Mailly sends it as formatted HTML with the Markdown as the plain-text part; raw HTML shows as text and links must be http, https or mailto. Prefer it when the email has lists, links or emphasis.';
