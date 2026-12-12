@@ -2,8 +2,8 @@
 
 This plugin gives Claude a real email inbox through [Mailly](https://mailly.site).
 Claude can search and read your mail, summarize what needs attention, draft
-replies that wait for your review, wait for a verification code you are
-expecting, and prepare templates, campaigns and workflows. Nothing is sent
+replies that wait for your review, wait for an email you are expecting,
+and prepare templates, campaigns and workflows. Nothing is sent
 until you have seen the exact text and recipients and approved it.
 
 ## What's inside
@@ -28,7 +28,7 @@ until you have seen the exact text and recipients and approved it.
 2. Ask things like:
    - "What in my inbox needs a reply today?"
    - "Draft a reply to the latest email from Acme and show it to me."
-   - "Wait for the verification code from GitHub and tell me what it is."
+   - "Let me know when the reply from Acme arrives."
    - "Prepare a campaign to my newsletter audience from the October template."
 
 ## Data
