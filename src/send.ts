@@ -3,7 +3,7 @@ import * as z from 'zod';
 import type { MaillyApi } from './server';
 import type { McpPrincipal } from './principal';
 import { SCOPES } from './scopes';
-import { email, GUARD, key, OUTWARD, path, recordId, run } from './common';
+import { email, GUARD, key, MARKDOWN_BODY, OUTWARD, path, recordId, run } from './common';
 import { attachmentsSchema, resolveAttachments } from './lib/attachments';
 
 const line = (max: number) => z.string().min(1).max(max).refine(s => !/[\r\n]/.test(s), 'No line breaks');
@@ -15,7 +15,7 @@ export function registerSendTools(server: McpServer, api: MaillyApi, principal: 
   if (!principal.scopes.includes(SCOPES.send)) return;
   server.registerTool('mailly_send_email', {
     title: 'Send new email',
-    description: `Send a new email (to reply to a conversation, use mailly_save_draft instead). Always call with dry_run=true first: it checks the sender domain, suppressions and unsubscribes, and reports eligible recipients and cost without sending. Then show the user the exact sender, recipients, subject and body, and call with dry_run=false and confirmed=true only after an explicit yes. Body is html and/or text, or a published template (template_key + template_version + variables). With campaign_key and no to, it sends to that campaign's frozen audience. attachments takes files by public url (Mailly downloads them) or small base64; give an attachment a content_id and reference it in html as <img src="cid:..."> to show an inline image. Tell the user which files are attached before sending. cc and bcc (transactional email only) copy other people on every email sent: list them to the user before sending, since each address is billed as a recipient, and bcc addresses are hidden from everyone else. This send has no idempotency key: if the outcome is unknown, check mailly_list_sent_messages instead of retrying. ${GUARD}`,
+    description: `Send a new email (to reply to a conversation, use mailly_save_draft instead). Always call with dry_run=true first: it checks the sender domain, suppressions and unsubscribes, and reports eligible recipients and cost without sending. Then show the user the exact sender, recipients, subject and body, and call with dry_run=false and confirmed=true only after an explicit yes. Body is markdown (rendered by Mailly; the simplest choice for formatted mail), html and/or text, or a published template (template_key + template_version + variables). With campaign_key and no to, it sends to that campaign's frozen audience. attachments takes files by public url (Mailly downloads them) or small base64; give an attachment a content_id and reference it in html as <img src="cid:..."> to show an inline image. Tell the user which files are attached before sending. cc and bcc (transactional email only) copy other people on every email sent: list them to the user before sending, since each address is billed as a recipient, and bcc addresses are hidden from everyone else. This send has no idempotency key: if the outcome is unknown, check mailly_list_sent_messages instead of retrying. ${GUARD}`,
     inputSchema: z.object({
       dry_run: z.boolean(),
       confirmed: z.boolean().describe('true only for the real send, after the user approved the exact email'),
@@ -26,6 +26,7 @@ export function registerSendTools(server: McpServer, api: MaillyApi, principal: 
       bcc: copies('Bcc addresses (transactional only); hidden from other recipients'),
       reply_to: email.optional(),
       subject: line(998).optional(),
+      markdown: z.string().min(1).max(512 * 1024).optional().describe(`${MARKDOWN_BODY} Not with html or text.`),
       html: z.string().min(1).max(512 * 1024).optional(),
       text: z.string().min(1).max(512 * 1024).optional(),
       email_type: z.enum(['transactional', 'lifecycle', 'marketing']).describe('marketing adds the unsubscribe link and brand footer'),
@@ -43,11 +44,12 @@ export function registerSendTools(server: McpServer, api: MaillyApi, principal: 
     if ((cc?.length || bcc?.length) && mail.email_type !== 'transactional') throw new Error('cc and bcc are only allowed for transactional email');
     if ((cc?.length ?? 0) + (bcc?.length ?? 0) > 50) throw new Error('cc and bcc can include at most 50 addresses in total');
     if (!to?.length && !mail.campaign_key) throw new Error('Specify to, or a campaign_key with a frozen audience');
-    if (!mail.html && !mail.text && !mail.template_key) throw new Error('Specify html, text, or a template');
+    if (!mail.markdown && !mail.html && !mail.text && !mail.template_key) throw new Error('Specify markdown, html, text, or a template');
+    if (mail.markdown && (mail.html || mail.text)) throw new Error('Give markdown, or html/text, not both');
     if (attachments?.some(a => a.content_id) && !mail.html) throw new Error('Inline images (content_id) need an html body that references them as cid:');
     return api('POST', '/send-email', { body: {
       attachments: await resolveAttachments(attachments),
-      fromEmail: mail.from_email, fromName: mail.from_name, replyTo: mail.reply_to, subject: mail.subject, html: mail.html, text: mail.text,
+      fromEmail: mail.from_email, fromName: mail.from_name, replyTo: mail.reply_to, subject: mail.subject, markdown: mail.markdown, html: mail.html, text: mail.text,
       emailType: mail.email_type, topic: mail.topic, recipientReason: mail.recipient_reason, campaignKey: mail.campaign_key,
       templateKey: mail.template_key, templateVersion: mail.template_version, variables: mail.variables, scheduledAt: mail.scheduled_at,
       ...(to ? { to: to.length === 1 ? to[0] : to } : {}),
@@ -67,6 +69,7 @@ export function registerSendTools(server: McpServer, api: MaillyApi, principal: 
       bcc: copies('Bcc addresses, hidden from other recipients'),
       text: z.string().max(512_000).optional().describe('Plain-text note above the forwarded content'),
       html: z.string().max(512_000).optional().describe('HTML note, instead of or alongside text'),
+      markdown: z.string().max(512_000).optional().describe('Markdown note, instead of text/html; rendered by Mailly'),
       subject: line(500).optional().describe('Overrides the default "Fwd: ..." subject'),
       from_name: line(200).optional(),
       include_attachments: z.boolean().optional().describe('Default true'),
