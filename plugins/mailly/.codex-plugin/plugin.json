@@ -1,7 +1,7 @@
 {
   "name": "mailly",
-  "version": "0.3.5",
-  "description": "Give Codex a real inbox: read and search mail, draft replies you review before they are sent, wait for verification codes, and prepare campaigns and workflows in Mailly.",
+  "version": "0.3.6",
+  "description": "Give Codex a real inbox: read and search mail, draft replies you review before they are sent, wait for new email, and prepare campaigns and workflows in Mailly.",
   "author": {
     "name": "Mailly",
     "url": "https://mailly.site"
@@ -11,14 +11,14 @@
   "interface": {
     "displayName": "Mailly",
     "shortDescription": "Email for agents",
-    "longDescription": "Mailly gives Codex and ChatGPT a real two-way email inbox at @mailly.site or your own domain. Search and read threads, including the original HTML, wait for a verification code or magic link to arrive, and draft replies that stay as drafts until you approve them. Sending, publishing and resuming always need your explicit confirmation, and the permissions you grant at sign-in (read, draft, send, manage) are enforced by the Mailly API itself. Teams can also prepare templates, contacts, audiences, campaigns and workflows from the conversation; nothing goes out until you review it. Account administration and billing stay in the Mailly web workspace.",
+    "longDescription": "Mailly gives Codex and ChatGPT a real two-way email inbox at @mailly.site or your own domain. Search and read threads, including the original HTML, wait for an expected email to arrive, and draft replies that stay as drafts until you approve them. Sending, publishing and resuming always need your explicit confirmation, and the permissions you grant at sign-in (read, draft, send, manage) are enforced by the Mailly API itself. Teams can also prepare templates, contacts, audiences, campaigns and workflows from the conversation; nothing goes out until you review it. Account administration and billing stay in the Mailly web workspace.",
     "developerName": "Mailly",
     "category": "Productivity",
     "capabilities": [
       "Read and search email",
       "Draft replies for review",
       "Send reviewed email",
-      "Wait for verification codes",
+      "Wait for new email",
       "Prepare campaigns and workflows"
     ],
     "websiteURL": "https://mailly.site",
@@ -27,7 +27,7 @@
     "termsOfServiceURL": "https://mailly.site/terms",
     "defaultPrompt": [
       "Check my Mailly inbox and tell me what needs a reply.",
-      "Wait for the verification email and give me the code.",
+      "Tell me when the reply from Acme arrives.",
       "Draft a reply to the latest customer email for me to review."
     ],
     "brandColor": "#21854D"
@@ -39,7 +39,6 @@
     "email",
     "inbox",
     "drafts",
-    "verification codes",
     "campaigns"
   ],
   "extensions": {
@@ -66,10 +65,10 @@
               "expected_behavior": "Sends the exact draft text and revision the user reviewed, to a test inbox the reviewer account owns."
             },
             {
-              "description": "Wait for a verification code",
-              "prompt": "I just signed up for a service with acme-support@mailly.site. Wait for the verification email and give me the code.",
+              "description": "Wait for an expected reply",
+              "prompt": "I just emailed Acme from acme-support@mailly.site. Wait for their reply and summarize it.",
               "tools_triggered": "mailly_wait_for_mail, mailly_read_message",
-              "expected_behavior": "Waits up to 25 seconds per call for the new email and returns the 6-digit code or verification link from it."
+              "expected_behavior": "Waits up to 25 seconds per call for the new email and summarizes it when it arrives; nothing is sent."
             },
             {
               "description": "Prepare a campaign without sending",
