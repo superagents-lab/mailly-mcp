@@ -8,7 +8,7 @@ The MCP server behind [Mailly](https://mailly.site)'s connector, plus the Mailly
   workspace isolation all stay in the API.
 - [`ui/`](ui): the MCP Apps UI (email and draft cards), bundled into `ui://` resources. It is off unless
   `MCP_APPS=1`.
-- [`plugins/mailly`](plugins/mailly): the plugin for Claude (claude.ai, Cowork and Claude Code) and Codex. It
+- [`plugins/mailly`](plugins/mailly): the plugin for Claude (claude.ai, Cowork and Claude Code). It
   points at the hosted server and adds a skill for working with email safely.
 - [`plugins/openai/mailly`](plugins/openai/mailly): the public ChatGPT/Codex update package, based on the
   published 0.3.1 release, with its existing listing, review cases, demo link, skill, and PNG icon retained.
@@ -36,9 +36,7 @@ for daily MCP scans"). Many clients, ChatGPT included, request exactly the scope
 the 401 challenge (`WWW-Authenticate: Bearer ..., scope="..."`) and the protected resource metadata
 (`scopes_supported`) list `offline_access` next to the Mailly scopes (`REQUESTED_SCOPES` in `src/scopes.ts`).
 It grants no Mailly data. The OpenAI plugin configuration (`plugins/openai/mailly/mcp.json`) also requests
-it in `extensions.com.openai.auth.baseScopes`. The Codex configuration in `plugins/mailly/.codex-plugin/mcp.json`
-lists only the server's type and URL, because the Claude plugin directory refuses an MCP list with an `oauth`
-block from organizations that aren't Verified.
+it in `extensions.com.openai.auth.baseScopes`.
 
 A connection made before a client could see `offline_access` has no refresh token: reconnect it once after
 the Worker is deployed. For manually configured clients, include `offline_access` alongside the desired

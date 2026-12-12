@@ -8,21 +8,15 @@ until you have seen the exact text and recipients and approved it.
 
 ## What's inside
 
-- **Mailly connector** (`.mcp.json`): the remote Mailly MCP server at
-  `https://mcp.mailly.site/mcp`. You sign in with your Mailly account through
-  OAuth and choose which permissions to grant: read, draft, send and manage.
+- **Mailly connector**: the remote Mailly MCP server. You sign in with your
+  Mailly account through OAuth and choose which permissions to grant: read,
+  draft, send and manage.
 - **`mailly` skill**: tells Claude how to triage mail, draft and send replies
   safely, wait for incoming mail, and set up automation.
 
 ## Use it
 
-1. Install the plugin. In Claude Code:
-
-   ```
-   /plugin install mailly --marketplace superagents-lab/mailly-mcp
-   ```
-
-   Then connect the Mailly connector from the plugin's
+1. Add the plugin, then connect the Mailly connector from the plugin's
    Connectors tab and sign in. No account yet? Claim an address at
    [mailly.site/onboard](https://mailly.site/onboard).
 2. Ask things like:
@@ -34,11 +28,11 @@ until you have seen the exact text and recipients and approved it.
 ## Data
 
 The plugin itself stores nothing and runs no code on your machine. Claude talks
-only to the Mailly MCP server at `mcp.mailly.site`, which forwards each request
-with your sign-in to Mailly's API at `api.mailly.site`. Mailly handles your mail
+only to the Mailly MCP server at mcp.mailly.site, which forwards each request
+with your sign-in to Mailly's API at api.mailly.site. Mailly handles your mail
 under its [privacy policy](https://mailly.site/privacy) and
 [terms](https://mailly.site/terms). Email content you ask about is returned to
-Claude so it can answer you. The MCP server is open source in this repository.
+Claude so it can answer you. The MCP server is open source.
 
 ## Support
 
