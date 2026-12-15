@@ -22,7 +22,7 @@ async function worker(t, { apps = false, outbound, api } = {}) {
       MAILLY_API: async (request) => {
         const url = new URL(request.url);
         calls.push({ method: request.method, path: url.pathname, query: Object.fromEntries(url.searchParams), auth: request.headers.get('authorization') });
-        if (request.method === 'POST') Object.defineProperty(calls.at(-1), 'body', { value: await request.json(), enumerable: false });
+        if (request.method === 'POST' || request.method === 'PATCH') Object.defineProperty(calls.at(-1), 'body', { value: await request.json(), enumerable: false });
         if (url.pathname === '/.well-known/oauth-authorization-server/api/auth') return Response.json({ issuer: 'http://api.localhost/api/auth' });
         const identity = IDENTITIES[request.headers.get('authorization')];
         if (!identity) return Response.json({ success: false, error: 'Invalid API key' }, { status: 401 });
@@ -200,6 +200,29 @@ test('inbound webhook delivery settings map to the API fields, and deliveries ca
   assert.deepEqual(calls.at(-1), { method: 'GET', path: '/inbox/webhook/deliveries', query: { endpoint_id: 'default', status: 'failed', limit: '10' }, auth: 'Bearer good-key' });
   await rpc('tools/call', { name: 'mailly_redeliver_inbox_webhook', arguments: { delivery_id: 'iwd_1', confirmed: true } });
   assert.equal(calls.at(-1).path, '/inbox/webhook/deliveries/iwd_1/redeliver');
+});
+
+test('auto-forwarding rules map to the API fields, and destinations, removal and deliveries reach their routes', async (t) => {
+  const { mf, calls } = await worker(t);
+  const rpc = rpcClient(mf, { Authorization: 'Bearer good-key' });
+  await rpc('tools/call', { name: 'mailly_save_forwarding_rule', arguments: {
+    mode: 'create', address_id: 'adr_1', to: ['me@example.com'], filters: { subject_include: ['invoice'] }, include_lists: true, confirmed: true,
+  } });
+  assert.deepEqual([calls.at(-1).method, calls.at(-1).path, calls.at(-1).auth], ['POST', '/inbox/forwarding/rules', 'Bearer good-key']);
+  assert.deepEqual(calls.at(-1).body, { address_id: 'adr_1', to: ['me@example.com'], filters: { subjectInclude: ['invoice'] }, include_lists: true });
+  await rpc('tools/call', { name: 'mailly_save_forwarding_rule', arguments: { mode: 'update', rule_id: 'frule_1', enabled: false, filters: null, confirmed: true } });
+  assert.deepEqual([calls.at(-1).method, calls.at(-1).path, calls.at(-1).body], ['PATCH', '/inbox/forwarding/rules/frule_1', { filters: null, enabled: false }]);
+
+  const both = await rpc('tools/call', { name: 'mailly_remove_forwarding', arguments: { rule_id: 'frule_1', destination_id: 'fdst_1', confirmed: true } });
+  assert.ok(both.isError, 'exactly one target');
+  await rpc('tools/call', { name: 'mailly_remove_forwarding', arguments: { destination_id: 'fdst_1', confirmed: true } });
+  assert.deepEqual([calls.at(-1).method, calls.at(-1).path], ['DELETE', '/inbox/forwarding/destinations/fdst_1']);
+  await rpc('tools/call', { name: 'mailly_add_forwarding_destination', arguments: { destination_id: 'fdst_1', confirmed: true } });
+  assert.equal(calls.at(-1).path, '/inbox/forwarding/destinations/fdst_1/resend-verification');
+  await rpc('tools/call', { name: 'mailly_list_forwarding_deliveries', arguments: { status: 'failed', limit: 10 } });
+  assert.deepEqual(calls.at(-1).query, { status: 'failed', limit: '10' });
+  await rpc('tools/call', { name: 'mailly_retry_forwarding_delivery', arguments: { delivery_id: 'fdel_1', confirmed: true } });
+  assert.equal(calls.at(-1).path, '/inbox/forwarding/deliveries/fdel_1/retry');
 });
 
 test('webhook tests never send saved header values to an unsaved url', async (t) => {
