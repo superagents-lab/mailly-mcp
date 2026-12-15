@@ -9,6 +9,7 @@ import { normalizeRemoteImageUrl, rewriteRemoteImageSources, inboxImageProxyUrl 
 import { fetchRemoteImage } from './lib/remote-image';
 import { registerAutomationTools } from './automation';
 import { registerWebhookTools } from './webhooks';
+import { registerForwardingTools } from './forwarding';
 import { registerContactTools } from './contacts';
 import { registerTemplateTools } from './templates';
 import { registerWorkspaceTools } from './workspace';
@@ -128,6 +129,7 @@ export function createMaillyMcpServer(baseApi: MaillyApi, principal: McpPrincipa
   const permissions = { draft: can(SCOPES.draft), send: can(SCOPES.send), manage: can(SCOPES.manage), remote_images: true };
   registerAutomationTools(server, api, principal);
   registerWebhookTools(server, api, principal);
+  registerForwardingTools(server, api, principal);
   registerContactTools(server, api, principal);
   registerTemplateTools(server, api, principal);
   registerWorkspaceTools(server, api, principal);
