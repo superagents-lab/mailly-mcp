@@ -25,6 +25,29 @@ until you have seen the exact text and recipients and approved it.
    - "Let me know when the reply from Acme arrives."
    - "Prepare a campaign to my newsletter audience from the October template."
 
+## What the tools can do
+
+The Mailly server's tools act on your Mailly workspace. Besides reading, they can:
+
+- **Send email**: send a new email, reply, forward a message, approve a reply
+  draft so it is sent, send a template test, and resend failed campaign
+  deliveries.
+- **Publish**: publish or archive templates and workflows, resume, pause or
+  cancel a campaign, and move a quarantined message back to the inbox.
+- **Delete**: delete messages, contacts, audiences and mailbox addresses,
+  discard drafts, remove forwarding rules and incoming-mail webhooks, and
+  cancel workflow runs.
+- **Change access**: create mailbox addresses, add sending domains, set up
+  rules that forward your incoming mail to another address, set webhooks that
+  deliver your mail or delivery events to an outside URL, and change who is
+  suppressed from or resubscribed to your mail.
+- **Payments**: none. The tools cannot pay, buy plans or top up a balance.
+
+Every tool that changes your workspace asks Claude to confirm that you asked
+for that exact change. Sending, publishing and resuming also need you to have
+seen the exact text and recipients first. When you sign in you can grant only
+read access, or leave out the send and manage permissions.
+
 ## Data
 
 The plugin itself stores nothing and runs no code on your machine. Claude talks
