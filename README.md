@@ -58,10 +58,16 @@ clients on protocol revision `2026-07-28` that declare `io.modelcontextprotocol/
 the inbox, the sender, the subject and the attachment count, never the body, so the agent reads the email with
 a tool and its content stays out of the event.
 
-It is offered by poll (`events/poll`) and push (`events/stream`). Both call `GET /inbox/messages/wait`, whose
-cursor is the event cursor, so the Worker keeps no subscription state: a poll checks once, and a push stream
-holds one long-poll at a time and sends a heartbeat after each quiet one. Webhook delivery (`events/subscribe`)
-is not offered. Connections whose grant lacks `mail:read` don't advertise the extension.
+It is offered by poll (`events/poll`), push (`events/stream`) and webhook (`events/subscribe`,
+`events/unsubscribe`). Poll and push call `GET /inbox/messages/wait`, whose cursor is the event cursor, so the
+Worker keeps no state for them: a poll checks once, and a push stream holds one long-poll at a time and sends a
+heartbeat after each quiet one. Webhook subscriptions, the only mode ChatGPT supports, are stored by Mailly's API
+(`PUT`/`DELETE /inbox/event-subscriptions`): it verifies the callback with a signed challenge, keeps the
+subscription for up to 7 days per refresh, and POSTs each matching email as a Standard Webhooks signed event
+(`webhook-id` is the event id, plus `X-MCP-Subscription-Id`), retrying failures for about 20 minutes. Webhook
+events have no replay (`cursor: null`). The server also advertises the draft spec's top-level `events`
+capability and its `-32015` callback error code, which ChatGPT still uses. Connections whose grant lacks
+`mail:read` don't advertise events.
 
 ## Run it yourself
 

@@ -26,7 +26,7 @@ export type MaillyApi = ((method: string, path: string, init?: { query?: Query; 
 // idempotency stay in the API. `fetchApi` is a service binding in production or plain fetch against the public API.
 /** A failed Mailly API call; `status` is the HTTP status. */
 export class MaillyApiError extends Error {
-  constructor(message: string, readonly status: number) { super(message); }
+  constructor(message: string, readonly status: number, readonly code?: string, readonly reason?: string) { super(message); }
 }
 
 /** Calls Mailly's REST API with the caller's credential (OAuth access token or API key). */
@@ -46,7 +46,7 @@ export function createApi(fetchApi: (request: Request) => Promise<Response>, cre
     // 207 is a batch where some items failed: the per-item results are the answer, not an error.
     if (!response.ok || (parsed?.success === false && response.status !== 207)) {
       const message = typeof parsed === 'object' && parsed?.error ? parsed.error : `HTTP ${response.status}`;
-      throw new MaillyApiError(String(typeof message === 'string' ? message : JSON.stringify(message)), response.status);
+      throw new MaillyApiError(String(typeof message === 'string' ? message : JSON.stringify(message)), response.status, parsed?.code, parsed?.reason);
     }
     return typeof parsed === 'object' ? parsed : { success: true, text: parsed };
   };
