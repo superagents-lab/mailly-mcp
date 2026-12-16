@@ -225,6 +225,19 @@ test('auto-forwarding rules map to the API fields, and destinations, removal and
   assert.equal(calls.at(-1).path, '/inbox/forwarding/deliveries/fdel_1/retry');
 });
 
+test('blocking a sender posts it, and unblocking resolves the sender to its id', async (t) => {
+  const { mf, calls } = await worker(t, { api: (url, request) => url.pathname === '/inbox/blocked-senders' && request.method === 'GET'
+    ? Response.json({ success: true, blocked_senders: [{ id: 'blk_1', sender: 'example.com', kind: 'domain', created_at: 1 }] })
+    : null });
+  const rpc = rpcClient(mf, { Authorization: 'Bearer good-key' });
+  await rpc('tools/call', { name: 'mailly_block_sender', arguments: { sender: 'spam@example.com', confirmed: true } });
+  assert.deepEqual([calls.at(-1).method, calls.at(-1).path, calls.at(-1).body], ['POST', '/inbox/blocked-senders', { sender: 'spam@example.com' }]);
+  await rpc('tools/call', { name: 'mailly_unblock_sender', arguments: { sender: '@Example.com', confirmed: true } });
+  assert.deepEqual([calls.at(-1).method, calls.at(-1).path], ['DELETE', '/inbox/blocked-senders/blk_1']);
+  const missing = await rpc('tools/call', { name: 'mailly_unblock_sender', arguments: { sender: 'other.com', confirmed: true } });
+  assert.ok(missing.isError, 'unknown sender is an error');
+});
+
 test('webhook tests never send saved header values to an unsaved url', async (t) => {
   const { mf, calls } = await worker(t, { api: (url) => url.pathname === '/inbox/webhook/endpoints/whk_1'
     ? Response.json({ success: true, endpoint: { id: 'whk_1', url: 'https://example.com/hook', headers: [{ name: 'Authorization', valueHint: '••••' }] } })
