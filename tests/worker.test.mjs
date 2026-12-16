@@ -279,3 +279,71 @@ test('cc, bcc and reply all map to the API for sends, forwards, drafts and agent
   await rpc('tools/call', { name: 'mailly_review_agent_draft', arguments: { run_id: 'run-1', decision: 'approve', text: 'Hi', confirmed: true } });
   assert.deepEqual(calls.at(-1).body, { text: 'Hi' });
 });
+
+test('MCP events: email.received polls and streams the wait API, with ids, sender and subject but no body', async (t) => {
+  const mail = { id: 'm1', thread_id: 't1', to_address: 'support@mailly.site', from_address: 'ana@example.com', from_name: 'Ana', subject: 'Order', snippet: 'body text', received_at: 1765843200, folder: 'inbox', attachments: [{}] };
+  let waits = 0;
+  const { mf, calls } = await worker(t, {
+    api: async (url) => {
+      if (url.pathname !== '/inbox/messages/wait') return null;
+      waits += 1;
+      if (url.searchParams.get('address') === 'missing@mailly.site') return Response.json({ success: false, error: 'Inbox address not found in this workspace' }, { status: 404 });
+      if (Number(url.searchParams.get('timeout'))) await new Promise((resolve) => setTimeout(resolve, 200));
+      const messages = waits === 2 ? [mail] : [];
+      return Response.json({ success: true, messages, cursor: `c${waits}`, timed_out: !messages.length });
+    },
+  });
+  const meta = { 'io.modelcontextprotocol/protocolVersion': '2026-07-28', 'io.modelcontextprotocol/clientCapabilities': { extensions: { 'io.modelcontextprotocol/events': {} } } };
+  const send = (method, params = {}, signal) => mf.dispatchFetch(`${ORIGIN}/mcp`, {
+    method: 'POST', signal,
+    headers: { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream', 'MCP-Protocol-Version': '2026-07-28', 'Mcp-Method': method, ...(params.name ? { 'Mcp-Name': params.name } : {}), Authorization: 'Bearer good-key' },
+    body: JSON.stringify({ jsonrpc: '2.0', id: 9, method, params: { ...params, _meta: meta } }),
+  });
+  const rpc = async (method, params) => {
+    const text = await (await send(method, params)).text();
+    return JSON.parse(text.startsWith('{') ? text : text.split('\n').filter((line) => line.startsWith('data:')).at(-1).slice(5));
+  };
+
+  assert.deepEqual((await rpc('server/discover')).result.capabilities.extensions, { 'io.modelcontextprotocol/events': {} });
+  const [type] = (await rpc('events/list')).result.events;
+  assert.equal(type.name, 'email.received');
+  assert.deepEqual(type.delivery, ['poll', 'push']);
+
+  const empty = (await rpc('events/poll', { name: 'email.received', arguments: { sender_domain: 'example.com' } })).result;
+  assert.deepEqual({ ...empty, resultType: undefined, _meta: undefined }, { events: [], cursor: 'c1', truncated: false, hasMore: false, nextPollMs: 10000, resultType: undefined, _meta: undefined });
+  assert.deepEqual(calls.at(-1).query, { sender_domain: 'example.com', timeout: '0', limit: '20' });
+  const polled = (await rpc('events/poll', { name: 'email.received', cursor: 'c1', maxEvents: 5 })).result;
+  assert.deepEqual(polled.events, [{
+    eventId: 'm1', name: 'email.received', timestamp: '2025-12-16T00:00:00.000Z',
+    data: { message_id: 'm1', thread_id: 't1', inbox: 'support@mailly.site', from_address: 'ana@example.com', from_name: 'Ana', subject: 'Order', received_at: '2025-12-16T00:00:00.000Z', folder: 'inbox', attachment_count: 1 },
+  }]);
+  assert.equal(calls.at(-1).query.cursor, 'c1');
+  assert.equal(polled.cursor, 'c2');
+
+  assert.equal((await rpc('events/poll', { name: 'email.sent' })).error.code, -32023);
+  assert.equal((await rpc('events/poll', { name: 'email.received', arguments: { body: 'x' } })).error.code, -32602);
+  assert.equal((await rpc('events/stream', { name: 'email.received', arguments: { address: 'missing@mailly.site' } })).error.code, -32602);
+
+  // Push: confirmation, then each event and a heartbeat after each quiet long-poll; aborting stops the waits.
+  waits = 1;
+  const abort = new AbortController();
+  const response = await send('events/stream', { name: 'email.received', cursor: 'c1', heartbeatMs: 8000 }, abort.signal);
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let text = '';
+  const frames = () => text.split('\n').filter((line) => line.startsWith('data:')).map((line) => JSON.parse(line.slice(5)));
+  while (frames().length < 3) text += decoder.decode((await reader.read()).value, { stream: true });
+  const [active, event, heartbeat] = frames();
+  assert.deepEqual([active, event, heartbeat].map((frame) => frame.method), ['notifications/events/active', 'notifications/events/event', 'notifications/events/heartbeat']);
+  assert.deepEqual(active.params, { cursor: 'c1', truncated: false, heartbeatMs: 8000, _meta: { 'io.modelcontextprotocol/subscriptionId': 9 } });
+  assert.equal(event.params.eventId, 'm1');
+  assert.equal(event.params.cursor, 'c2');
+  assert.equal(heartbeat.params.cursor, 'c3');
+  assert.equal(calls.at(-1).query.timeout, '5');
+  await reader.cancel();
+  abort.abort();
+  await new Promise((resolve) => setTimeout(resolve, 600));
+  const settled = waits;
+  await new Promise((resolve) => setTimeout(resolve, 800));
+  assert.equal(waits, settled, 'no more waits after the client leaves');
+});

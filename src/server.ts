@@ -15,11 +15,12 @@ import { registerTemplateTools } from './templates';
 import { registerWorkspaceTools } from './workspace';
 import { registerSendTools } from './send';
 import { MARKDOWN_BODY, READ, requireScope } from './common';
+import { registerMailEvents } from './events';
 
 export type JsonResult = Record<string, any>;
 type Query = Record<string, string | number | boolean | undefined>;
 // `text` sends a raw body (e.g. CSV) with the content type given in `headers`.
-export type MaillyApi = ((method: string, path: string, init?: { query?: Query; body?: unknown; text?: string; headers?: Record<string, string> }) => Promise<JsonResult>) & { image?: (path: string) => Promise<Response> };
+export type MaillyApi = ((method: string, path: string, init?: { query?: Query; body?: unknown; text?: string; headers?: Record<string, string>; signal?: AbortSignal }) => Promise<JsonResult>) & { image?: (path: string) => Promise<Response> };
 
 // Every tool goes through Mailly's REST API with the caller's API key, so auth, billing, workspace isolation and
 // idempotency stay in the API. `fetchApi` is a service binding in production or plain fetch against the public API.
@@ -37,6 +38,7 @@ export function createApi(fetchApi: (request: Request) => Promise<Response>, cre
       method,
       headers: { ...init?.headers, Authorization: `Bearer ${credential}`, Accept: 'application/json', ...(init?.body === undefined ? {} : { 'Content-Type': 'application/json' }) },
       body: init?.text ?? (init?.body === undefined ? undefined : JSON.stringify(init.body)),
+      signal: init?.signal,
     }));
     const text = await response.text();
     let parsed: any = text;
@@ -140,6 +142,7 @@ export function createMaillyMcpServer(baseApi: MaillyApi, principal: McpPrincipa
   };
 
   if (can(SCOPES.read)) {
+    registerMailEvents(server, api);
     if (apps) registerMaillyUi(server, options.serverUrl ?? 'https://mcp.mailly.site/mcp');
     server.registerTool('mailly_load_image', {
       title: 'Load email image', description: 'Load an inline (cid attachment) or external image referenced by an email in the current account. External images are fetched from the third-party server that hosts them (public addresses only), which can see the request. Ownership is verified against the message. Returns a standard image content block; the Mailly app reads the same bytes from metadata.',

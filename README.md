@@ -49,6 +49,20 @@ The package version is 0.3.2. Separately, the Worker declares all three tool ann
 explicitly, including `destructiveHint: false` for read-only tools; that server update requires a
 Worker deployment and rescan. The MCP Registry listing is unchanged.
 
+### MCP events
+
+The server offers one [MCP event](https://modelcontextprotocol.io/extensions/events), `email.received`, to
+clients on protocol revision `2026-07-28` that declare `io.modelcontextprotocol/events` (Claude Code with
+`CLAUDE_CODE_EXPERIMENTAL_MCP_EVENTS=1`, for example). Its arguments are the `mailly_wait_for_mail` filters:
+`address`, `sender`, `sender_domain`, `subject` and `folder`. An event carries the message and thread ids,
+the inbox, the sender, the subject and the attachment count, never the body, so the agent reads the email with
+a tool and its content stays out of the event.
+
+It is offered by poll (`events/poll`) and push (`events/stream`). Both call `GET /inbox/messages/wait`, whose
+cursor is the event cursor, so the Worker keeps no subscription state: a poll checks once, and a push stream
+holds one long-poll at a time and sends a heartbeat after each quiet one. Webhook delivery (`events/subscribe`)
+is not offered. Connections whose grant lacks `mail:read` don't advertise the extension.
+
 ## Run it yourself
 
 ```
