@@ -22,7 +22,7 @@ async function worker(t, { apps = false, outbound, api } = {}) {
       MAILLY_API: async (request) => {
         const url = new URL(request.url);
         calls.push({ method: request.method, path: url.pathname, query: Object.fromEntries(url.searchParams), auth: request.headers.get('authorization') });
-        if (request.method === 'POST' || request.method === 'PATCH') Object.defineProperty(calls.at(-1), 'body', { value: await request.json(), enumerable: false });
+        if (['POST', 'PATCH', 'PUT', 'DELETE'].includes(request.method) && request.body) Object.defineProperty(calls.at(-1), 'body', { value: await request.json(), enumerable: false });
         if (url.pathname === '/.well-known/oauth-authorization-server/api/auth') return Response.json({ issuer: 'http://api.localhost/api/auth' });
         const identity = IDENTITIES[request.headers.get('authorization')];
         if (!identity) return Response.json({ success: false, error: 'Invalid API key' }, { status: 401 });
@@ -304,10 +304,12 @@ test('MCP events: email.received polls and streams the wait API, with ids, sende
     return JSON.parse(text.startsWith('{') ? text : text.split('\n').filter((line) => line.startsWith('data:')).at(-1).slice(5));
   };
 
-  assert.deepEqual((await rpc('server/discover')).result.capabilities.extensions, { 'io.modelcontextprotocol/events': {} });
+  const { capabilities } = (await rpc('server/discover')).result;
+  assert.deepEqual(capabilities.extensions, { 'io.modelcontextprotocol/events': {} });
+  assert.deepEqual(capabilities.events, {});
   const [type] = (await rpc('events/list')).result.events;
   assert.equal(type.name, 'email.received');
-  assert.deepEqual(type.delivery, ['poll', 'push']);
+  assert.deepEqual(type.delivery, ['poll', 'push', 'webhook']);
 
   const empty = (await rpc('events/poll', { name: 'email.received', arguments: { sender_domain: 'example.com' } })).result;
   assert.deepEqual({ ...empty, resultType: undefined, _meta: undefined }, { events: [], cursor: 'c1', truncated: false, hasMore: false, nextPollMs: 10000, resultType: undefined, _meta: undefined });
@@ -346,4 +348,42 @@ test('MCP events: email.received polls and streams the wait API, with ids, sende
   const settled = waits;
   await new Promise((resolve) => setTimeout(resolve, 800));
   assert.equal(waits, settled, 'no more waits after the client leaves');
+});
+
+test('MCP events webhook mode: subscribe and unsubscribe go to the subscription API; a failed callback is a CallbackEndpointError', async (t) => {
+  const { mf, calls } = await worker(t, {
+    api: async (url, request) => {
+      if (url.pathname !== '/inbox/event-subscriptions') return null;
+      const { body } = calls.at(-1);
+      if (request.method === 'DELETE') return Response.json({ success: true, removed: true });
+      if (body.url.endsWith('/broken')) return Response.json({ success: false, error: 'Callback verification failed: timeout', code: 'callback_failed', reason: 'timeout' }, { status: 422 });
+      return Response.json({ success: true, id: 'sub_abc', refresh_before: '2026-12-23T00:00:00.000Z', cursor: null, truncated: false });
+    },
+  });
+  const rpc = async (method, params) => {
+    const response = await mf.dispatchFetch(`${ORIGIN}/mcp`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream', 'MCP-Protocol-Version': '2025-06-18', Authorization: 'Bearer good-key' },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }),
+    });
+    const text = await response.text();
+    return JSON.parse(text.startsWith('{') ? text : text.split('\n').filter((line) => line.startsWith('data:')).at(-1).slice(5));
+  };
+  const init = await rpc('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'chatgpt', version: '0' } });
+  assert.deepEqual(init.result.capabilities.events, {});
+
+  const delivery = { mode: 'webhook', url: 'https://hooks.example.com/cb', secret: `whsec_${'A'.repeat(44)}` };
+  const subscribed = await rpc('events/subscribe', { name: 'email.received', arguments: { sender_domain: 'example.com' }, delivery, cursor: null, ttlMs: 3600000 });
+  assert.deepEqual(subscribed.result, { id: 'sub_abc', refreshBefore: '2026-12-23T00:00:00.000Z', cursor: null, truncated: false });
+  assert.equal(calls.at(-1).method, 'PUT');
+  assert.deepEqual(calls.at(-1).body, { name: 'email.received', arguments: { sender_domain: 'example.com' }, url: delivery.url, secret: delivery.secret, ttl_ms: 3600000 });
+
+  const broken = await rpc('events/subscribe', { name: 'email.received', delivery: { ...delivery, url: 'https://hooks.example.com/broken' } });
+  assert.deepEqual([broken.error.code, broken.error.data.reason], [-32015, 'timeout']);
+  assert.equal((await rpc('events/subscribe', { name: 'email.sent', delivery })).error.code, -32023);
+
+  const removed = await rpc('events/unsubscribe', { name: 'email.received', arguments: { sender_domain: 'example.com' }, delivery: { mode: 'webhook', url: delivery.url } });
+  assert.ok(!removed.error);
+  assert.equal(calls.at(-1).method, 'DELETE');
+  assert.deepEqual(calls.at(-1).query, {});
 });
