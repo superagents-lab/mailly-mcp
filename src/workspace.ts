@@ -16,7 +16,7 @@ const skills = z.array(z.object({
 })).max(MAX_AGENT_SKILLS);
 const parseJson = (value: unknown) => { try { return typeof value === 'string' ? JSON.parse(value) : value ?? null; } catch { return null; } };
 
-// Workspace setup: inbox addresses, domains, sending settings, delivery webhook, quarantine and inbox agents.
+// Workspace setup: inbox addresses, domains, sending settings, delivery webhook, quarantine, blocked senders and inbox agents.
 export function registerWorkspaceTools(server: McpServer, api: MaillyApi, principal: McpPrincipal) {
   const can = (scope: string) => principal.scopes.includes(scope);
 
@@ -48,6 +48,33 @@ export function registerWorkspaceTools(server: McpServer, api: MaillyApi, princi
       inputSchema: z.object({ message_id: recordId, confirmed }),
       annotations: WRITE,
     }, ({ message_id }) => run(() => api('POST', `/inbox/messages/${path(message_id)}/release`)));
+
+    server.registerTool('mailly_list_blocked_senders', {
+      title: 'Blocked senders',
+      description: 'List blocked email addresses and domains. Mail from them is still received but goes straight to quarantine (folder=quarantine, quarantine_reason=blocked_sender) and never reaches webhooks, agents, forwarding or the monthly email count.',
+      inputSchema: z.object({}),
+      annotations: READ,
+    }, () => run(() => api('GET', '/inbox/blocked-senders')));
+
+    server.registerTool('mailly_block_sender', {
+      title: 'Block sender',
+      description: `Block an email address (name@example.com) or a whole domain (example.com, exact domain only, no subdomains). New mail from it goes straight to quarantine, and mail from it already in the inbox is moved there too (moved_count). Name the sender to the user and get an explicit yes first. Undo with mailly_unblock_sender. ${GUARD}`,
+      inputSchema: z.object({ sender: z.string().min(3).max(320).describe('Email address or domain'), confirmed }),
+      annotations: { ...WRITE, idempotentHint: true },
+    }, ({ sender }) => run(() => api('POST', '/inbox/blocked-senders', { body: { sender } })));
+
+    server.registerTool('mailly_unblock_sender', {
+      title: 'Unblock sender',
+      description: `Unblock an address or domain so its new mail reaches the inbox again. Mail already in quarantine stays there; move it back with mailly_release_message. ${GUARD}`,
+      inputSchema: z.object({ sender: z.string().min(3).max(320).describe('The blocked address or domain, as mailly_list_blocked_senders shows it'), confirmed }),
+      annotations: { ...WRITE, idempotentHint: true },
+    }, ({ sender }) => run(async () => {
+      const wanted = sender.trim().toLowerCase().replace(/^@/, '');
+      const { blocked_senders: rows = [] } = await api('GET', '/inbox/blocked-senders');
+      const row = rows.find((item: { sender: string }) => item.sender === wanted);
+      if (!row) throw new Error(`${wanted} is not blocked`);
+      return api('DELETE', `/inbox/blocked-senders/${path(row.id)}`);
+    }));
 
     server.registerTool('mailly_add_domain', {
       title: 'Add custom domain',
