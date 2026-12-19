@@ -1,6 +1,6 @@
 {
   "name": "mailly-mcp",
-  "version": "0.3.0",
+  "version": "0.3.8",
   "private": true,
   "description": "Mailly's MCP server, Claude and Codex plugin, and the MCP Apps UI.",
   "license": "MIT",

@@ -91,6 +91,16 @@ npm test             # builds dist/worker.js and runs it in Miniflare against a 
 The Mailly server repository runs its OAuth and end-to-end tests against `dist/worker.js` from a sibling
 checkout of this repository.
 
+## Release the Claude plugin
+
+The Claude plugin directory tracks the `claude-plugin` branch, not `main`, so ordinary pushes to `main` don't
+submit a new plugin version. `package.json`'s `version` is the plugin's version. To release, bump it in a PR
+(`npm version <x.y.z> --no-git-tag-version`); when that merges, the
+[Publish Claude plugin](.github/workflows/publish-claude-plugin.yml) workflow writes the version into
+`plugins/mailly/.claude-plugin/plugin.json`, validates the plugin and pushes `main`'s tree as a new commit on
+`claude-plugin`, which the directory picks up. You can also run the workflow by hand from the Actions tab.
+Never push to `claude-plugin` directly.
+
 `server.json` is the listing in the [MCP Registry](https://registry.modelcontextprotocol.io) as
 `site.mailly/mcp`. The `site.mailly` namespace is proven by a DNS TXT record on mailly.site, so publish with
 `mcp-publisher login dns --domain mailly.site --private-key <key>` and `mcp-publisher publish` from a machine that

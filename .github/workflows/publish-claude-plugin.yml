@@ -1,0 +1,82 @@
+name: Publish Claude plugin
+
+# The Claude plugin directory tracks the claude-plugin branch, not main, so ordinary
+# pushes to main don't submit a new plugin version. This workflow moves main's tree onto
+# claude-plugin when package.json's version changes (a release) or when run by hand.
+on:
+  push:
+    branches: [main]
+    paths: [package.json]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: publish-claude-plugin
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Read versions
+        id: version
+        run: |
+          version=$(node -p "require('./package.json').version")
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          published=""
+          if git fetch --quiet origin claude-plugin; then
+            published=$(git show FETCH_HEAD:plugins/mailly/.claude-plugin/plugin.json | node -p "JSON.parse(require('fs').readFileSync(0,'utf8')).version")
+            echo "parent=$(git rev-parse FETCH_HEAD)" >> "$GITHUB_OUTPUT"
+          fi
+          echo "package.json $version, claude-plugin branch ${published:-(none)}"
+          if [ "$GITHUB_EVENT_NAME" = "push" ] && [ "$version" = "$published" ]; then
+            echo "Version unchanged; nothing to publish."
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/setup-node@v4
+        if: steps.version.outputs.skip != 'true'
+        with:
+          node-version: 22
+
+      - name: Validate the plugin
+        if: steps.version.outputs.skip != 'true'
+        run: |
+          node -e "
+            const f = 'plugins/mailly/.claude-plugin/plugin.json';
+            const fs = require('fs');
+            const p = JSON.parse(fs.readFileSync(f, 'utf8'));
+            p.version = '${{ steps.version.outputs.version }}';
+            fs.writeFileSync(f, JSON.stringify(p, null, 2) + '\n');
+          "
+          npx -y @anthropic-ai/claude-code@2.1.302 plugin validate ./plugins/mailly
+
+      - name: Push to claude-plugin
+        if: steps.version.outputs.skip != 'true'
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          PARENT: ${{ steps.version.outputs.parent }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add plugins/mailly/.claude-plugin/plugin.json
+          tree=$(git write-tree)
+          if [ -n "$PARENT" ] && [ "$tree" = "$(git rev-parse "$PARENT^{tree}")" ]; then
+            echo "claude-plugin already has this content; nothing to publish."
+            exit 0
+          fi
+          message="Plugin $VERSION from main $(git rev-parse --short HEAD)"
+          if [ -n "$PARENT" ]; then
+            commit=$(git commit-tree "$tree" -p "$PARENT" -m "$message")
+          else
+            commit=$(git commit-tree "$tree" -m "$message")
+          fi
+          git push origin "$commit:refs/heads/claude-plugin"
+          echo "Published $message as $commit"
